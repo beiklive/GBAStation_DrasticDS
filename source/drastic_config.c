@@ -170,10 +170,41 @@ static void set_custom_canvas_rect(DrasticRuntimeConfig *config, int screen,
   const float logical_x = base_x + offset_x - (dst_width - 256.0f) * 0.5f;
   const float logical_y = base_y + offset_y - (dst_height - 192.0f) * 0.5f;
   DrasticScreenRect *rect = &config->custom_screens[screen];
-  rect->x = logical_x * (float)width / canvas_width;
-  rect->y = logical_y * (float)height / canvas_height;
-  rect->width = dst_width * (float)width / canvas_width;
-  rect->height = dst_height * (float)height / canvas_height;
+  /* Custom-layout fields are expressed on the unrotated 1280x720 (or
+   * 720x1280) logical canvas, exactly as in nds_stub.  A quarter turn must
+   * rotate the rectangle itself, not only its texture coordinates: leaving
+   * the 4:3 rectangle unchanged while rotating the UVs stretches a DS screen
+   * vertically at 90/270 degrees. */
+  switch (config->rotation & 3) {
+    case 1:
+      rect->x = (canvas_height - logical_y - dst_height) *
+                (float)width / canvas_height;
+      rect->y = logical_x * (float)height / canvas_width;
+      rect->width = dst_height * (float)width / canvas_height;
+      rect->height = dst_width * (float)height / canvas_width;
+      break;
+    case 2:
+      rect->x = (canvas_width - logical_x - dst_width) *
+                (float)width / canvas_width;
+      rect->y = (canvas_height - logical_y - dst_height) *
+                (float)height / canvas_height;
+      rect->width = dst_width * (float)width / canvas_width;
+      rect->height = dst_height * (float)height / canvas_height;
+      break;
+    case 3:
+      rect->x = logical_y * (float)width / canvas_height;
+      rect->y = (canvas_width - logical_x - dst_width) *
+                (float)height / canvas_width;
+      rect->width = dst_height * (float)width / canvas_height;
+      rect->height = dst_width * (float)height / canvas_width;
+      break;
+    default:
+      rect->x = logical_x * (float)width / canvas_width;
+      rect->y = logical_y * (float)height / canvas_height;
+      rect->width = dst_width * (float)width / canvas_width;
+      rect->height = dst_height * (float)height / canvas_height;
+      break;
+  }
   rect->screen = screen;
   rect->touch_target = screen == 1;
 }

@@ -98,7 +98,13 @@ static void configure_return_to_launcher(const DrasticLaunchOptions *options) {
   if (!options || !options->return_to_nro || !options->return_nro[0]) return;
   char arguments[sizeof(options->return_nro) + 3];
   snprintf(arguments, sizeof(arguments), "\"%s\"", options->return_nro);
-  (void)envSetNextLoad(options->return_nro, arguments);
+  /* Keep this separate from __libnx_exit(): a chainload hang used to leave
+   * only the ambiguous "return-launcher" marker in the persistent log. */
+  debug_logf("return-launcher envSetNextLoad-begin path=%s",
+             options->return_nro);
+  const Result result = envSetNextLoad(options->return_nro, arguments);
+  debug_logf("return-launcher envSetNextLoad-done result=0x%08x",
+             (unsigned)result);
 }
 
 /* r2.6.0.4a stores its ARM7/ARM9 native code cache at BSS + 0x92000.
@@ -1787,7 +1793,11 @@ int main(int argc, char *argv[]) {
   so_unload(&emu_mod);
   debug_logf("shutdown stage=return-launcher");
   configure_return_to_launcher(&launch);
-  extern void NX_NORETURN __libnx_exit(int rc);
-  __libnx_exit(0);
+  /* Do not invoke libnx's private exit entry directly.  That bypasses the
+   * normal C/C++ atexit path, leaving (among other things) drastic.log open
+   * while __appExit() unmounts sdmc.  exit() still reaches the same libnx
+   * next-load handoff, but first closes host runtime resources correctly. */
+  debug_logf("return-launcher libc-exit-begin");
+  exit(0);
   return 0;
 }
